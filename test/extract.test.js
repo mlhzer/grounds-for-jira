@@ -110,3 +110,47 @@ test('dates: written forms are read, and ambiguous numeric dates are left for a 
   assert.equal(f.value, null);
   assert.equal(f.options.length, 2);
 });
+
+test('a long report keeps what matters for the request, always keeps its dates, and says how much it left out', () => {
+  const names = Array.from({ length: 70 }, (_, i) => `Acme Service${String.fromCharCode(65 + (i % 26))}${i}`);
+  const pages = [
+    { page: 1, text: 'Audit report\n\nAudited entity: Acme Cloud Inc.\n\nReporting period: 1 January 2026 to 30 June 2026' },
+    { page: 2, text: `The report covers the following services: ${names.join(', ')} and Acme Ledger.` },
+  ];
+  const scope = { supplier: 'Acme Cloud Inc.', service: 'Acme Ledger', countries: ['Germany'], dataTypes: ['Contact details'] };
+  const r = extractFacts(pages, { name: 'audit report.pdf', scope });
+  assert.ok(r.facts.some((f) => f.field === 'period_end' && f.value === '2026-06-30'));
+  assert.ok(r.facts.some((f) => f.field === 'service' && f.value === 'Acme Ledger'));
+  assert.ok(r.facts.filter((f) => f.field === 'service').length <= 7);
+  assert.ok(r.skipped > 50);
+  const ledger = r.facts.find((f) => f.value === 'Acme Ledger');
+  assert.ok(ledger.quote.length < 340 && ledger.cutStart, 'a very long passage is cut down to the words around the value');
+  assert.ok(r.facts.every((f) => quoteIsOnPage(pages, f.page, f.quote)), 'every excerpt is still an exact quotation');
+});
+
+const sentence = (text, type = 'dpa') => extractFacts([{ page: 1, text: `Agreement between the parties of this document.\n\n${text}` }], { name: 'x.pdf', type, scope: { supplier: 'Acme Inc.', service: 'Acme Ledger', countries: ['Germany'], dataTypes: ['Bank details'] } }).facts;
+const has = (facts, field, value) => facts.some((f) => f.field === field && f.value === value);
+
+test('a rule about how data is used is not an exclusion, but "does not store" is one', () => {
+  for (const s of [
+    'The processor shall not process personal data other than on the documented instructions of the controller.',
+    'The processor will not transfer personal data outside the European Union without written consent.',
+    'The processor shall not retain personal data longer than necessary.',
+  ]) assert.ok(!sentence(s).some((f) => f.field === 'data_excluded'), s);
+  const f = sentence('The provider does not store any customer cardholder data.');
+  assert.ok(has(f, 'data_excluded', 'Payment card data'));
+  assert.ok(!has(f, 'data', 'Payment card data'));
+});
+
+test('an exclusion in brackets ends with the bracket', () => {
+  const f = sentence('Acme Ledger (excludes hosting in Japan) is hosted and processed in Germany.');
+  assert.ok(has(f, 'country_excluded', 'Japan'));
+  assert.ok(has(f, 'country', 'Germany'));
+  assert.ok(!has(f, 'country_excluded', 'Germany'));
+});
+
+test('dates of an earlier certificate are not mistaken for the current one', () => {
+  const f = sentence('Issue date of certificate: 18 November 2025\nExpiration date of certificate: 17 November 2028\nLast certification cycle expiration date: 17 November 2025\n\nThe surveillance follows the certification agreement dated 16 July 2024.', 'certificate');
+  assert.deepEqual(f.filter((x) => x.field === 'valid_until').map((x) => x.value), ['2028-11-17']);
+  assert.deepEqual(f.filter((x) => x.field === 'valid_from').map((x) => x.value), ['2025-11-18']);
+});

@@ -156,6 +156,7 @@ fieldset > input { width: 100%; }
 .detail .reason { margin-bottom: 8px; font-size: 16px; line-height: 24px; }
 .sources { display: grid; gap: 14px; align-content: start; }
 .quote { padding-left: 12px; border-left: 2px solid var(--bold-line); font-family: Charter, "Bitstream Charter", Cambria, Georgia, serif; font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }
+.quote i { font-style: normal; color: var(--quiet); }
 .quote mark { padding: 0 1px; border-radius: 2px; background: var(--ds-background-accent-yellow-subtler, #f5e989); color: inherit; }
 .aside { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
 figcaption { margin: 4px 0 0 14px; font-size: 12px; line-height: 16px; color: var(--quiet); }

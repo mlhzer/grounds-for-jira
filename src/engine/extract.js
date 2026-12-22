@@ -6,7 +6,7 @@
  * Every quote is checked against the page text before it is returned; a quote that cannot be found
  * word for word is dropped.
  */
-import { COUNTRIES, DATA_TYPES, GENERIC_DATA, REGION_SPELLINGS as REGION_WORDS, compareEntities, compareServices, findDataTypes, findPlaces, splitEntity } from './vocab.js';
+import { COUNTRIES, DATA_TYPES, GENERIC_DATA, REGION_SPELLINGS as REGION_WORDS, compareEntities, compareServices, findDataTypes, findPlaces, splitEntity, dataCovers, placeCovers } from './vocab.js';
 
 export const FIELDS = {
   entity: 'Legal entity', service: 'Service covered', service_excluded: 'Service excluded',
@@ -116,7 +116,10 @@ const datesIn = (s) => (s.match(new RegExp(DATE_SRC, 'g')) || []).map(parseDate)
 /* -------------------------------------------------------------- exclusions */
 
 const EXC_LABEL = /\b(exclusions?|excluded|exclud|out[- ]of[- ]scope|not in scope|not covered|not tested|not included|limitations?|carve[- ]?outs?)\b/i;
-const EXC_AFTER = /\b(?:except(?:ing)?(?: for)?|excluding|with the exception of|other than|but not|not including|(?:do|does|did|shall|will|may)(?: not|n't)(?: \w+)? (?:cover|include|extend to|apply to|permit|allow|authori[sz]e|process)|(?:excludes?|omits?))\b/i;
+const EXC_AFTER = /\b(?:except(?:ing)?(?: for)?|excluding|with the exception of|other than|but not|not including|(?:do|does|did|shall|will|may)(?: not|n't)(?: \w+)? (?:cover|include|extend to|apply to|permit|allow|authori[sz]e|process|store|hold|collect|handle|retain|keep|access|transfer)|(?:excludes?|omits?))\b/i;
+// "Shall not process personal data other than on instructions" limits how data is used. It excludes nothing.
+const HANDLING = /(?: not|n't)(?: \w+)? (?:process|store|hold|collect|handle|retain|keep|access|transfer)$/i;
+const CONDITION = /\b(?:other than|except|unless|without|outside|longer than|beyond|until|for any (?:other )?purpose|to any (?:third|other)|only (?:if|when|on|as|for))\b/i;
 const EXC_BEFORE = /\b(?:is|are|was|were|remains?|has been|have been)(?: explicitly| expressly| specifically| entirely)? (?:excluded|out[- ]of[- ]scope|outside(?: the)? scope|not (?:in scope|covered|included|tested|part of|assessed|permitted|authori[sz]ed))\b/i;
 
 /** Splits a passage into the part that includes things and the part that excludes them. */
@@ -130,7 +133,16 @@ export function polarity(p) {
     const before = clause.match(EXC_BEFORE);
     const after = clause.match(EXC_AFTER);
     if (before) exc += ` ${clause}`;
-    else if (after) { inc += ` ${clause.slice(0, after.index)}`; exc += ` ${clause.slice(after.index + after[0].length)}`; }
+    else if (after) {
+      const start = after.index + after[0].length;
+      // An exclusion in brackets ends with the bracket.
+      const open = Math.max(clause.lastIndexOf('(', after.index), clause.lastIndexOf('[', after.index));
+      const inside = open >= 0 && !/[)\]]/.test(clause.slice(open, after.index));
+      const close = inside ? clause.slice(start).search(/[)\]]/) : -1;
+      const rest = clause.slice(start, close >= 0 ? start + close : undefined);
+      inc += ` ${clause.slice(0, after.index)}${close >= 0 ? clause.slice(start + close + 1) : ''}`;
+      if (!(HANDLING.test(after[0]) && CONDITION.test(rest))) exc += ` ${rest}`;
+    }
     else inc += ` ${clause}`;
   }
   return { inc: inc.trim(), exc: exc.trim() };
@@ -241,7 +253,7 @@ export function extractFacts(pages, { name = '', type, scope } = {}) {
     if ((!v && !extra.options) || seen.has(key)) return;
     if (!quoteIsOnPage(pages, p.page, p.quote)) return;
     seen.add(key);
-    facts.push({ id: `f${facts.length + 1}`, field, value: v || null, quote: tidy(p.quote), page: p.page, status: 'draft', ...extra });
+    facts.push({ id: `f${facts.length + 1}`, field, value: v || null, page: p.page, status: 'draft', ...extra, ...excerpt(tidy(p.quote), { field, value: v, ...extra }) });
   };
   const addDate = (field, d, p) => (d.options ? add(field, '', p, { options: d.options }) : add(field, d.value, p));
   const list = passages(pages);
@@ -288,12 +300,12 @@ export function extractFacts(pages, { name = '', type, scope } = {}) {
     // 5. Dates
     const line = `${p.label} ${p.body}`;
     const ds = datesIn(p.body);
-    if (ds.length) {
+    if (ds.length && !/\b(?:last|previous|prior|former|superseded)\b/i.test(p.label)) {
       if (docType === 'audit' && /\bperiod\b|throughout|from .* (?:to|through)/i.test(line)) addDate('period_end', ds[ds.length - 1], p);
       if (docType === 'pentest' && /\b(test(?:ed|ing)?|performed|conducted|carried out|assessment|engagement|window)\b/i.test(line) && !/report date|issued|published/i.test(p.label)) addDate('tested_on', ds[ds.length - 1], p);
       if (docType === 'certificate' || docType === 'dpa' || docType === 'other') {
         const until = p.body.match(new RegExp(`(?:until|through|expir\\w*(?: on| date)?|ends? on|to)\\s*:?\\s*(${DATE_SRC})`, 'i'));
-        const from = p.body.match(new RegExp(`(?:from|effective(?: date| as of| on| from)?|as of|issued on|commenc\\w*(?: on)?|since|dated|with effect from)\\s*:?\\s*(${DATE_SRC})`, 'i'));
+        const from = p.body.match(new RegExp(`(?:from|effective(?: date| as of| on| from)?|as of|issued on|commenc\\w*(?: on)?|since|with effect from${docType === 'certificate' ? '' : '|dated'})\\s*:?\\s*(${DATE_SRC})`, 'i'));
         if (/expir|valid (?:until|to|through)|end date|validity end/i.test(p.label)) addDate('valid_until', ds[ds.length - 1], p);
         else if (/valid from|effective|issue(?:d| date)|date of issue|start date|commence|in force/i.test(p.label)) {
           addDate('valid_from', ds[0], p);
@@ -308,7 +320,44 @@ export function extractFacts(pages, { name = '', type, scope } = {}) {
     if ((docType === 'dpa' || docType === 'other') && /\b(?:remains?|continues?|stays?|is) in (?:full )?(?:force|effect)\b.*\b(?:until (?:it is )?terminated|until termination|for the (?:full )?(?:term|duration)|for as long as|as long as)\b/i.test(p.body)) add('valid_until', 'open', p);
   }
 
-  return { readable: true, type: docType, facts: relevantFirst(facts, scope) };
+  return { readable: true, type: docType, ...keepRelevant(relevantFirst(facts, scope), scope) };
+}
+
+const OTHERS = 6;
+
+/**
+ * A long report can name a hundred services. A person should only review what matters for this request,
+ * plus a few others for context. Company, dates and exclusions are always kept.
+ */
+function keepRelevant(facts, scope) {
+  if (!scope?.supplier) return { facts, skipped: 0 };
+  const matters = {
+    service: (v) => compareServices(v, scope.service) !== 'different',
+    country: (v) => (scope.countries || []).some((c) => placeCovers(v, c)),
+    data: (v) => (scope.dataTypes || []).some((d) => dataCovers(v, d)),
+  };
+  const others = {};
+  const kept = facts.filter((f) => {
+    if (!matters[f.field] || matters[f.field](f.value)) return true;
+    others[f.field] = (others[f.field] || 0) + 1;
+    return others[f.field] <= OTHERS;
+  });
+  return { facts: kept, skipped: facts.length - kept.length };
+}
+
+const LONG = 340;
+
+/** Cuts a very long passage down to the words around the value. The result is still an exact quotation. */
+function excerpt(quote, fact) {
+  if (quote.length <= LONG) return { quote };
+  const at = findInQuote(quote, fact) || [0, 0];
+  let a = Math.max(0, at[0] - 130);
+  let b = Math.min(quote.length, Math.max(at[1] + 130, a + 200));
+  if (a > 0) a = quote.indexOf(' ', a) + 1;
+  if (b < quote.length) b = quote.lastIndexOf(' ', b);
+  if (a >= at[0] && at[0]) a = at[0];
+  if (b < at[1]) b = at[1];
+  return { quote: quote.slice(a, b), ...(a > 0 ? { cutStart: true } : {}), ...(b < quote.length ? { cutEnd: true } : {}) };
 }
 
 /** Facts about the request come first, so the reviewer sees what matters. */

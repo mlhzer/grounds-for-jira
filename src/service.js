@@ -49,6 +49,17 @@ export function createService({ store, jira, now = () => new Date().toISOString(
     return present(c, issue);
   }
 
+  /** A changed request can make other passages matter. New facts are drafts, reviewed facts stay as they are. */
+  async function lookAgain(c, doc) {
+    const pages = doc.readable && (await store.get(textKey(c.id, doc.id)));
+    if (!pages) return;
+    const found = extractFacts(pages, { name: doc.name, type: doc.type, scope: c.scope });
+    const same = (a, b) => a.field === b.field && (a.value === b.value || String(a.options || '') === String(b.options || '-'));
+    const fresh = found.facts.filter((f) => !doc.facts.some((x) => same(x, f)));
+    doc.facts.push(...fresh.map((f, i) => ({ ...f, id: `n${Date.now().toString(36)}${i}` })));
+    doc.skipped = found.skipped || 0;
+  }
+
   const findDoc = (c, docId) => c.documents.find((d) => d.id === docId) || fail('That document is no longer part of this case.');
 
   async function stamp(fact, status) {
@@ -101,6 +112,7 @@ export function createService({ store, jira, now = () => new Date().toISOString(
       const errors = validateScope(s);
       if (errors.length) fail(errors.join(' '));
       c.scope = s;
+      await Promise.all(c.documents.map((d) => lookAgain(c, d)));
       return save(c, issue);
     },
 
@@ -116,7 +128,7 @@ export function createService({ store, jira, now = () => new Date().toISOString(
       const doc = {
         id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
         name: docName.replace(/\.pdf$/i, ''), type: found.type, readable: found.readable, pages: clean.length, totalPages: Number(totalPages) || clean.length,
-        attachmentId: attachmentId ? String(attachmentId) : null, addedAt: now(), facts: found.facts.slice(0, 60),
+        attachmentId: attachmentId ? String(attachmentId) : null, addedAt: now(), facts: found.facts, skipped: found.skipped || 0,
       };
       c.documents.push(doc);
       if (bytesOf(c) > 230000) fail('This case is full. Remove a document before you add more.');
@@ -131,7 +143,7 @@ export function createService({ store, jira, now = () => new Date().toISOString(
       // Dates are read differently per type, so facts are found again and must be reviewed again.
       const pages = await store.get(textKey(c.id, docId));
       doc.type = type;
-      if (pages && doc.readable) doc.facts = extractFacts(pages, { name: doc.name, type, scope: c.scope }).facts.slice(0, 60);
+      if (pages && doc.readable) { const found = extractFacts(pages, { name: doc.name, type, scope: c.scope }); doc.facts = found.facts; doc.skipped = found.skipped || 0; }
       return save(c, issue);
     },
 

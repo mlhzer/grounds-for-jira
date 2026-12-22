@@ -34,7 +34,7 @@ export function Quote({ fact }) {
   const q = fact.quote || '';
   return (
     <blockquote className="quote">
-      {at ? <>{q.slice(0, at[0])}<mark>{q.slice(at[0], at[1])}</mark>{q.slice(at[1])}</> : q}
+      {fact.cutStart && <i>… </i>}{at ? <>{q.slice(0, at[0])}<mark>{q.slice(at[0], at[1])}</mark>{q.slice(at[1])}</> : q}{fact.cutEnd && <i> …</i>}
     </blockquote>
   );
 }

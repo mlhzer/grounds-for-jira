@@ -92,7 +92,7 @@ const waiting = (doc, field) => (doc.facts || []).filter((f) => f.field === fiel
 const trace = (doc, facts) =>
   facts.map((f) => ({
     docId: doc.id, docName: doc.name, factId: f.id, field: f.field, value: f.value,
-    quote: f.quote, page: f.page, confirmed: isTraceable(f), confirmedBy: f.confirmedBy || null, confirmedAt: f.confirmedAt || null,
+    quote: f.quote, cutStart: f.cutStart, cutEnd: f.cutEnd, page: f.page, confirmed: isTraceable(f), confirmedBy: f.confirmedBy || null, confirmedAt: f.confirmedAt || null,
   }));
 
 // A name such as "Inc." already ends in a full stop.

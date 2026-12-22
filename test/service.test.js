@@ -124,3 +124,20 @@ test('only sample work items are deleted from Jira, and a deleted case leaves no
   await w.s.deleteCase({ id: sample.id });
   assert.deepEqual(w.deleted, [sample.id]);
 });
+
+test('when the request changes, the stored text is read again and new facts wait for review', async () => {
+  const w = world();
+  const { id } = await w.s.createCase({ scope, projectKey: 'PROC' });
+  const places = ['Germany', 'France', 'Spain', 'Italy', 'Poland', 'Sweden', 'Portugal', 'Austria', 'Belgium', 'Denmark', 'Japan'];
+  const pages = [{ page: 1, text: `Security audit report\n\nAudited entity: Larkfield Systems GmbH\n\nHosting locations: ${places.join(', ')}` }];
+  let c = await w.s.addDocument({ id, name: 'audit report.pdf', pages });
+  assert.ok(c.documents[0].skipped > 0);
+  assert.ok(!c.documents[0].facts.some((f) => f.value === 'Japan'));
+  c = await w.s.confirmRest({ id, docId: c.addedId });
+  const before = c.documents[0].facts.length;
+  c = await w.s.saveScope({ id, scope: { ...scope, countries: ['Germany', 'Japan'] } });
+  const japan = c.documents[0].facts.find((f) => f.value === 'Japan');
+  assert.equal(japan.status, 'draft');
+  assert.equal(c.documents[0].facts.filter((f) => f.status === 'confirmed').length, before, 'reviewed facts stay as they were');
+  assert.equal(new Set(c.documents[0].facts.map((f) => f.id)).size, c.documents[0].facts.length);
+});

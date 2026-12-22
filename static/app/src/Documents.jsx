@@ -61,6 +61,7 @@ function Doc({ d, c, busy, act }) {
               </li>
             ))}
             {!d.facts.length && <li className="sub pad">No relevant facts were found in this document.</li>}
+            {d.skipped > 0 && <li className="sub pad">Left out: {d.skipped} other services, countries or data types in this document, because this request does not need them. If you change the request, Grounds looks again.</li>}
           </ul>
           <div className="doc-foot">
             {adding ? <AddFact busy={busy} onCancel={() => setAdding(false)} onAdd={async (x) => { if (await act('Checking the quotation', 'addFact', { docId: d.id, ...x }, 'Fact added and confirmed.')) setAdding(false); }} />
