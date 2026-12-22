@@ -42,8 +42,8 @@ export default function Home({ data, busy, onOpen, onNew, onSample, onRetry }) {
 
       {data && !data.cases.length && (
         <section className="card empty">
-          <h2>See it on a real example</h2>
-          <p>The sample creates one Jira work item with four supplier PDFs. All four documents are there, so a checklist would pass them. Grounds reads what they say.</p>
+          <h2>See it work on a sample</h2>
+          <p>The sample creates one Jira work item with four PDFs from an invented supplier. All four documents are there, so a checklist would pass them. Grounds reads what they say.</p>
           {sample}
           <p className="or">Or <button type="button" className="link" onClick={onNew}>start with your own request</button>.</p>
         </section>
