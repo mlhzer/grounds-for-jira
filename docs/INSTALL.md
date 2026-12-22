@@ -1,11 +1,11 @@
 # Grounds: install and test (about 5 minutes)
 
-You need a Jira Cloud site where you are a site admin. No other account, key or setup is needed.
+You need a Jira Cloud site where you are a site admin, with at least one space where you can create work items. No other account, key or setup is needed.
 
 ## Install
 
 1. Open the installation link from the Codegeist submission.
-2. Choose your Jira site and select **Install** (or **Get app**), then accept the permissions.
+2. Select **Get app**, choose your Jira site and select **Install**.
 3. In Jira, open **Apps** in the left sidebar and select **Grounds**. The first time, Jira may ask you to allow access. Select **Allow access**.
 
 ## See it work with the sample

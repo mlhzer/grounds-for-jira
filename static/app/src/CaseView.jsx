@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { router } from '@forge/bridge';
 import { showDate } from '@engine/coverage.js';
+import { sayPlace } from '@engine/vocab.js';
 import Documents from './Documents.jsx';
 import { hasReply, SAMPLE } from './lib.js';
 import { Button, Icon, joined, LABEL, Quote, showValue, Status, when } from './ui.jsx';
@@ -192,14 +193,14 @@ function Decision({ c }) {
   const label = { approved: 'Approved', exception: 'Approved with an exception', rejected: 'Not approved' }[d.type];
   const extra = [
     a.supplier !== s.supplier && `the company ${s.supplier}`, a.service !== s.service && s.service,
-    ...s.countries.filter((x) => !a.countries.includes(x)), ...s.dataTypes.filter((x) => !a.dataTypes.includes(x)).map((x) => x.toLowerCase()),
+    ...s.countries.filter((x) => !a.countries.includes(x)).map(sayPlace), ...s.dataTypes.filter((x) => !a.dataTypes.includes(x)).map((x) => x.toLowerCase()),
     s.end > a.end && `use after ${showDate(a.end)}`, s.start < a.start && `use before ${showDate(a.start)}`,
   ].filter(Boolean);
   return (
     <section className={`decision ${d.current ? '' : 'stale'} d-${d.type}`}>
       <h2>{d.current ? label : `${label}, but not for this`}</h2>
       {!d.current && <p><b>{extra.length ? `The decision did not include ${joined(extra)}.` : 'The request or its evidence has changed since the decision.'}</b> It needs a new decision.</p>}
-      <p>{d.type === 'rejected' ? 'Decided for' : 'Approved for'} {a.service} from {a.supplier}, {joined(a.dataTypes).toLowerCase()}, in {joined(a.countries)}, {showDate(a.start)} to {showDate(a.end)}.</p>
+      <p>{d.type === 'rejected' ? 'Decided for' : 'Approved for'} {a.service} from {a.supplier}, {joined(a.dataTypes).toLowerCase()}, in {joined(a.countries.map(sayPlace))}, {showDate(a.start)} to {showDate(a.end)}.</p>
       {d.note && <p>Reason: {d.note}</p>}
       <p className="sub">Decided by {d.by}, {when(d.at)}</p>
     </section>

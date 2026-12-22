@@ -35,18 +35,18 @@ export function createService({ store, jira, now = () => new Date().toISOString(
   };
 
   async function load(id, { edit = false } = {}) {
-    const c = await store.get(caseKey(String(id || '')));
-    const issue = c && (await jira.getIssue(c.id));
+    const key = String(id || '');
+    const [c, issue, editable] = key ? await Promise.all([store.get(caseKey(key)), jira.getIssue(key), edit ? jira.canEdit(key) : false]) : [];
     if (!c || !issue) fail('This case does not exist, or you cannot see its Jira work item.');
-    if (edit && !(await jira.canEdit(c.id))) fail(`You need permission to edit ${issue.key} to change this case.`);
+    if (edit && !editable) fail(`You need permission to edit ${issue.key} to change this case.`);
     return { c, issue };
   }
 
   async function save(c, issue) {
     c.updatedAt = now();
     if (bytesOf(c) > 230000) fail('This case is full. Remove a document before you add more.');
-    await store.set(caseKey(c.id), c);
-    return show(c, issue);
+    const [shown] = await Promise.all([show(c, issue), store.set(caseKey(c.id), c)]);
+    return shown;
   }
 
   /** Only account ids are stored. Names are looked up in Jira each time a case is shown. */
@@ -71,8 +71,8 @@ export function createService({ store, jira, now = () => new Date().toISOString(
 
   const findDoc = (c, docId) => c.documents.find((d) => d.id === docId) || fail('That document is no longer part of this case.');
 
-  async function stamp(fact, status) {
-    const me = await jira.me();
+  async function stamp(fact, status, me = null) {
+    me ||= await jira.me();
     return { ...fact, status, confirmedById: status === 'confirmed' ? me.accountId : null, confirmedAt: status === 'confirmed' ? now() : null };
   }
 
@@ -179,8 +179,8 @@ export function createService({ store, jira, now = () => new Date().toISOString(
     async confirmRest({ id, docId }) {
       const { c, issue } = await load(id, { edit: true });
       const doc = findDoc(c, docId);
-      const pages = await store.get(textKey(c.id, docId));
-      doc.facts = await Promise.all(doc.facts.map((f) => (f.status === 'draft' && f.value && pages && quoteIsOnPage(pages, f.page, f.quote) ? stamp(f, 'confirmed') : f)));
+      const [pages, me] = await Promise.all([store.get(textKey(c.id, docId)), jira.me()]);
+      doc.facts = await Promise.all(doc.facts.map((f) => (f.status === 'draft' && f.value && pages && quoteIsOnPage(pages, f.page, f.quote) ? stamp(f, 'confirmed', me) : f)));
       return save(c, issue);
     },
 
