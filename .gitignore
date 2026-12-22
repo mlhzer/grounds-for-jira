@@ -1,0 +1,12 @@
+# Chat transcript: never commit
+cursor_*.md
+
+# Local tooling and build output
+.tools/
+.local/
+node_modules/
+static/app/dist/
+*.log
+.env
+.env.*
+.DS_Store

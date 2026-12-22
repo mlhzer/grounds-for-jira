@@ -1,0 +1,27 @@
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs24.x
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+  content:
+    styles:
+      - unsafe-inline
+modules:
+  jira:globalPage:
+    - key: grounds-page
+      title: Grounds
+      resource: main
+      resolver:
+        function: resolver
+      layout: native
+  function:
+    - key: resolver
+      handler: index.handler
+resources:
+  - key: main
+    path: static/app/dist

@@ -1,0 +1,24 @@
+{
+  "name": "grounds-for-jira",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Checks whether a supplier's documents really cover what is about to be approved.",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "samples": "node scripts/make-samples.mjs",
+    "build": "npm --prefix static/app run build"
+  },
+  "engines": {
+    "node": ">=24.22.1"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.1",
+    "@forge/kvs": "^2.1.5",
+    "@forge/resolver": "^2.0.2"
+  },
+  "devDependencies": {
+    "pdf-lib": "^1.17.1",
+    "unpdf": "^3.1.0"
+  }
+}
