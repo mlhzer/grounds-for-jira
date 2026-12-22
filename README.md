@@ -4,6 +4,16 @@
 
 A checklist asks "do we have a penetration test?". Grounds asks "did it test the service we are buying?".
 
+[<img src="docs/images/demo-video.png" alt="Watch the demo video of Grounds for Jira" width="560">](https://youtu.be/HNRM5tgd0s4)
+
+[Watch the demo (3:14)](https://youtu.be/HNRM5tgd0s4) · [Project page on Devpost](https://devpost.com/software/grounds-x182cs) · Built for Codegeist 2026
+
+## Four of four documents, but no coverage
+
+![The coverage map in Jira. The penetration test is there, but the cell for Larkfield Payroll says Gap, and the passage below explains why.](docs/images/coverage-map.png)
+
+All documents are in the folder, so a checklist would pass them. Grounds shows that the penetration test left out the payroll service, with the exact sentence and page number. Every company in the sample is invented.
+
 ## How it works
 
 1. A request states the supplier's legal entity, the service, countries, data categories, and the approval and contract dates. It is linked to a Jira work item.
@@ -48,4 +58,14 @@ npm --prefix static/app run dev     # local interface with an in-memory Jira
 npm run build && forge deploy
 ```
 
-See [docs/INSTALL.md](docs/INSTALL.md) for the installation and test steps.
+See [docs/INSTALL.md](docs/INSTALL.md) for the installation and test steps. The installation link is shared with the Codegeist judges.
+
+## Author
+
+Mohamed El Houazer ([@mlhzer](https://github.com/mlhzer))
+
+## Copyright
+
+© 2026 Mohamed El Houazer. All rights reserved.
+
+The code is published so that people can read it and learn from it. Using, copying, changing or distributing it needs my written permission. The packages it installs from npm keep their own licences.
