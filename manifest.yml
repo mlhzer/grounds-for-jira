@@ -16,6 +16,7 @@ modules:
     - key: grounds-page
       title: Grounds
       resource: main
+      icon: resource:main;icon.svg
       resolver:
         function: resolver
       layout: native
