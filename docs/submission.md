@@ -66,7 +66,7 @@ Grounds is a Forge app with one Jira global page.
 - The complete workflow runs on a real Jira site: PDFs, facts, coverage, letter, decision and later changes.
 - It is not limited to the sample. I also tested the PDF reader on public compliance documents of up to 55 pages, and every quotation was found on its page.
 - Scans without readable text are flagged for manual review and never count as evidence.
-- 52 automated tests cover the rules, the PDF reading, permissions and decisions. They include 52 tricky sentences, such as "No testing was carried out on ...", that must not be mistaken for coverage, or must still count when they do prove it.
+- 52 automated tests cover the rules, the PDF reading, permissions and decisions. Two of them run a list of 52 tricky sentences: "No testing was carried out on this product" must never count as coverage, and real proof must still count.
 
 ## What I learned
 

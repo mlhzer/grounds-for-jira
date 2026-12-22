@@ -170,10 +170,16 @@ const ENTITY_CUE = /\b(issued to|certif(?:y|ies) that|prepared for|on behalf of|
 /** "Acme Systems GmbH" in a heading is a company, not a list of systems. */
 const withoutCompany = (s) => s.replace(/\b(?:systems?|services?|products?|applications?|platforms?|modules?)\s+(?:inc|llc|ltd|limited|plc|corp|corporation|gmbh|ag|se|sarl|sas|sa|bv|b\.v|nv|oy|ab|aps)\b/gi, '');
 
+/** "A subsidiary of Acme GmbH", "does not apply to Acme GmbH" and "Acme GmbH was not tested" name the company without covering it. */
+const RELATED = /\b(?:parent(?: company)?|subsidiar(?:y|ies)|affiliates?|divisions?|branch(?:es)?|(?:sister|group|holding) compan(?:y|ies)|shareholders?|owners?|predecessor|successor|resellers?|partners?|spin-?off) (?:of|to)\s+(?:the\s+)?$|\b(?:owned|controlled|acquired|held) by\s+$/i;
+const LEFT_OUT = /(?:\b(?:except(?:ing)?(?: for)?|excluding|with the (?:exception|exclusion) of|other than|apart from|aside from|but not|not including|not (?:issued|addressed|prepared) (?:to|for))|(?:\bnot|n't)(?: \w+)? (?:cover|include|extend to|apply to|relate to|address|assess|test|examine|audit|certify))\s+(?:the\s+)?$/i;
+const NOT_PART = /^\s*,?\s*(?:(?:is|are|was|were|has|have|did|does|do|remains?)(?:n't| not)\b(?!\s+only\b)|(?:is|was|remains?) (?:\w+ )?(?:excluded|out[- ]of[- ]scope|outside)\b)/i;
+
 /** Skips the auditor, the tester and the customer: only the supplier's own company counts. */
 function isSupplierSide(body, m) {
   const after = body.slice(m.index + m[0].length, m.index + m[0].length + 40);
   const before = body.slice(Math.max(0, m.index - 45), m.index);
+  if (RELATED.test(before) || LEFT_OUT.test(before) || NOT_PART.test(after)) return false;
   if (/^\s*\(\s*(?:the |hereinafter )?["“'‘]?(?:data )?(?:processor|supplier|vendor|provider|service provider|service organi[sz]ation|company)/i.test(after)) return true;
   if (/^\s*\(\s*(?:the |hereinafter )?["“'‘]?(?:data )?(?:controller|customer|client|auditor|tester|buyer)/i.test(after)) return false;
   return !/(?:auditor|assessor|tester|(?:issued|prepared|performed|conducted|audited|tested|carried out) by|certification body|controller|customer)[\s,:("“]*$/i.test(before);
