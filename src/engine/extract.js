@@ -116,22 +116,33 @@ const datesIn = (s) => (s.match(new RegExp(DATE_SRC, 'g')) || []).map(parseDate)
 /* -------------------------------------------------------------- exclusions */
 
 const EXC_LABEL = /\b(exclusions?|excluded|exclud|out[- ]of[- ]scope|not in scope|not covered|not tested|not included|limitations?|carve[- ]?outs?)\b/i;
-const EXC_AFTER = /\b(?:except(?:ing)?(?: for)?|excluding|with the exception of|other than|but not|not including|(?:do|does|did|shall|will|may)(?: not|n't)(?: \w+)? (?:cover|include|extend to|apply to|permit|allow|authori[sz]e|process|store|hold|collect|handle|retain|keep|access|transfer)|(?:excludes?|omits?))\b/i;
+const EXC_AFTER = /\b(?:except(?:ing)?(?: for)?|excluding|with the (?:exception|exclusion) of|other than|apart from|aside from|save for|leaving out|omitting|without (?:testing|assessing|examining|auditing|covering|including)|but not|not including|(?:do|does|did|shall|will|may|must)(?: not|n't)(?: \w+)? (?:cover|include|extend to|apply to|consider|address|assess|test|examine|evaluate|review|audit|involve|support|offer|submit|upload|send|share|enter|provide|disclose|permit|allow|authori[sz]e|process|store|hold|collect|handle|retain|keep|access|transfer)|(?:excludes?|omits?))\b/i;
 // "Shall not process personal data other than on instructions" limits how data is used. It excludes nothing.
 const HANDLING = /(?: not|n't)(?: \w+)? (?:process|store|hold|collect|handle|retain|keep|access|transfer)$/i;
 const CONDITION = /\b(?:other than|except|unless|without|outside|longer than|beyond|until|for any (?:other )?purpose|to any (?:third|other)|only (?:if|when|on|as|for))\b/i;
 const EXC_BEFORE = /\b(?:is|are|was|were|remains?|has been|have been)(?: explicitly| expressly| specifically| entirely)? (?:excluded|out[- ]of[- ]scope|outside(?: the)? scope|not (?:in scope|covered|included|tested|part of|assessed|permitted|authori[sz]ed))\b/i;
+// "Could not be assessed", "has not yet been tested", "no testing was carried out on", "neither ... nor".
+const CHECKED = '(?:tested|assessed|covered|included|examined|audited|reviewed|evaluated|verified|certified)';
+const NOT_DONE = new RegExp(`(?:\\bnot|n't|\\bcannot)(?: yet| currently)?(?: be| been)?(?: yet| fully| explicitly)? (?:${CHECKED}|within|subject to|available|offered|operated|hosted|located|deployed|supported)\\b|\\bno (?:\\w+ ){0,2}(?:testing|tests?|assessments?|audits?|examinations?|reviews?|evaluations?|coverage|certification) (?:of|on|for|was|were|is|are|has|have|took|exists?)\\b|\\b(?:must|may|shall|should) not be \\w+ed\\b|\\bneither\\b(?=.*\\b${CHECKED}\\b)|\\bexcluded from\\b|\\bout[- ]of[- ]scope\\b|\\boutside(?: of)?(?: the| this| our| its)?(?: \\w+)? scope\\b|\\b(?:unable|not able) to (?:test|assess|examine|audit|review|evaluate|verify|cover|include)\\b`, 'i');
+// A plan is not evidence. It covers nothing, and it excludes nothing either.
+const PLANNED = /\b(?:is|are|was|were|been|be|remains?) (?:\w+ )?(?:planned|scheduled|postponed|deferred|delayed|pending|foreseen|envisaged|intended|expected)\b|\b(?:will|shall|to|yet to) be (?:tested|assessed|examined|audited|reviewed|evaluated|certified)\b|\b(?:will|shall|may|might|could|can|to) be (?:added|onboarded|enabled|extended)\b|\bwould (?:be|have)\b|\bplans? to\b|\bunder (?:evaluation|review|consideration|development|construction)\b|\bin (?:preparation|planning|development)\b/i;
+const PLANNED_LABEL = /\b(?:planned|future|upcoming|roadmap|pending|next (?:steps?|audit|test|period|phase))\b/i;
+const isPlan = (p) => PLANNED_LABEL.test(p.label || (p.heading ? '' : p.section)) || (PLANNED.test(p.body) && !EXC_BEFORE.test(p.body) && !NOT_DONE.test(p.body));
 
 /** Splits a passage into the part that includes things and the part that excludes them. */
 export function polarity(p) {
   if (/^\s*(none|n\/a|not applicable|no exclusions?)\b/i.test(p.body) && EXC_LABEL.test(p.label || p.section)) return { inc: '', exc: '' };
   if (EXC_LABEL.test(p.label) || (!p.label && EXC_LABEL.test(p.section) && !p.heading)) return { inc: '', exc: p.body };
+  if (PLANNED_LABEL.test(p.label || (p.heading ? '' : p.section))) return { inc: '', exc: '' };
   let inc = '';
   let exc = '';
+  const body = p.body.replace(/\b(?:no|nor|without(?: any)?|never any)\s+((?:[\p{L}-]+\s*){1,3})/giu, (all, next) => { const what = findDataTypes(next).length ? next : ''; if (!what) return all; exc += ` ${what}`; return ' '; });
   // Clauses joined by "but" or a semicolon can point in different directions.
-  for (const clause of p.body.split(/;\s+|,?\s+(?:but|however|whereas)\s+(?!not\b)/i)) {
-    const before = clause.match(EXC_BEFORE);
+  for (const clause of body.split(/(?<=[a-z0-9)][.!?])\s+(?=[A-Z])|;\s+|,\s+(?=which (?:is|are|was|were|has|have|does|do|did|can|could) ?not\b)|,?\s+(?:but|however|whereas|although|though|while|whilst)\s+(?!not\b)/i)) {
+    const before = clause.match(EXC_BEFORE) || clause.match(NOT_DONE);
     const after = clause.match(EXC_AFTER);
+    // "Not hosted outside Germany" is a limit on where, not an exclusion of Germany.
+    if (before && !clause.match(EXC_BEFORE) && /^\W*(?:\w+\W+){0,3}(?:outside|beyond|unless|except|without|other than|longer than|for any)\b(?!\W+(?:the |this |our |its )?(?:\w+ )?scope)/i.test(clause.slice(before.index + before[0].length))) continue;
     if (before) exc += ` ${clause}`;
     else if (after) {
       const start = after.index + after[0].length;
@@ -143,7 +154,7 @@ export function polarity(p) {
       inc += ` ${clause.slice(0, after.index)}${close >= 0 ? clause.slice(start + close + 1) : ''}`;
       if (!(HANDLING.test(after[0]) && CONDITION.test(rest))) exc += ` ${rest}`;
     }
-    else inc += ` ${clause}`;
+    else if (!PLANNED.test(clause)) inc += ` ${clause}`;
   }
   return { inc: inc.trim(), exc: exc.trim() };
 }
@@ -155,6 +166,9 @@ const ENTITY = new RegExp(`(?:[A-Z][\\p{L}\\p{N}&'’-]*,?\\s+){1,5}?${FORM}(?![
 const ENTITY_LABEL = /^(issued to|report on|prepared for|client|customer tested|service organi[sz]ation|organi[sz]ation|certificate holder|certified (?:organi[sz]ation|company)|holder|legal entity|company(?: name)?|supplier|vendor|processor|data processor|service provider|provider|tested (?:company|organi[sz]ation)|audited (?:entity|company)|entity)$/i;
 const OTHER_PARTY = /\b(auditor|assessor|certification body|issued by|prepared by|tester|testing (?:firm|company)|controller|data controller|customer|accredit)/i;
 const ENTITY_CUE = /\b(issued to|certif(?:y|ies) that|prepared for|on behalf of|management of|system of|assessment of|audit of|examination of|test(?:ing)? of|between|processor|service organi[sz]ation|the supplier|operated by|provided by)\b/i;
+
+/** "Acme Systems GmbH" in a heading is a company, not a list of systems. */
+const withoutCompany = (s) => s.replace(/\b(?:systems?|services?|products?|applications?|platforms?|modules?)\s+(?:inc|llc|ltd|limited|plc|corp|corporation|gmbh|ag|se|sarl|sas|sa|bv|b\.v|nv|oy|ab|aps)\b/gi, '');
 
 /** Skips the auditor, the tester and the customer: only the supplier's own company counts. */
 function isSupplierSide(body, m) {
@@ -181,14 +195,24 @@ const looksLikePlace = (s) => findPlaces(s).length > 0;
 const looksLikeData = (s) => findDataTypes(s).length > 0 || /\bdata\b|\brecords\b/i.test(s);
 const trimService = (s) => tidy(s.replace(/\b(?:service|services|platform|application|module|product|system)\b\.?$/i, '').replace(/\((?:web|api|mobile)[^)]*\)$/i, ''));
 
+/** "Acme Payroll Lite" is another product than "Acme Payroll". "Acme Payroll Service" is not. */
+const PLAIN_NEXT = /^(?:services?|platform|applications?|apps?|modules?|products?|systems?|software|suite|solutions?|api|web|portal|environment|production|version|release|included|covered|tested|yes|scope|data|[a-z]{1,3}|this|that|with|from|have|which)$/i;
+function isLongerName(after) {
+  const next = after.match(/^\s+([A-Z][\p{L}\p{N}-]*)/u);
+  return !!next && !PLAIN_NEXT.test(next[1]) && !findPlaces(after.slice(0, 40)).length;
+}
+
+/** Lines are joined for reading, so a capital letter after the name can simply be the next line. */
+const endsLine = (text, name) => text.split('\n').some((l) => tidy(l).toLowerCase().endsWith(name.toLowerCase()));
+
 /** Product names in a piece of text: the requested service if mentioned, otherwise names sharing the supplier's brand. */
-function servicesIn(text, scope, labelled) {
+function servicesIn(text, scope, labelled, pageText = null) {
   const found = [];
   const t = tidy(text);
   if (!t) return found;
   if (/\ball (?:of )?(?:the |its )?(?:supplier's )?(?:products and services|services and products|products|services)\b/i.test(t)) found.push('All services');
   const needed = tidy(scope?.service);
-  if (needed && new RegExp(`(?<![\\p{L}\\p{N}])${needed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(t)) found.push(needed);
+  if (needed && [...t.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${needed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu'))].some((m) => pageText === null || endsLine(pageText, needed) || !isLongerName(t.slice(m.index + m[0].length)))) found.push(needed);
   const brand = needed.split(' ')[0];
   if (brand && needed.includes(' ')) {
     const re = new RegExp(`\\b${brand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s+[A-Z][\\p{L}\\p{N}-]*){1,3}`, 'gu');
@@ -272,7 +296,8 @@ export function extractFacts(pages, { name = '', type, scope } = {}) {
     // 2 and 6. Service, included or excluded
     const labelledScope = SERVICE_LABEL.test(p.label) && !ENTITY_LABEL.test(p.label) && !/countr|region|location|jurisdiction|data/i.test(p.label);
     const excLabelled = EXC_LABEL.test(p.label) || (!p.label && EXC_LABEL.test(p.section));
-    if (labelledScope || SCOPE_CUE.test(p.body) || SERVICE_LABEL.test(p.section)) servicesIn(inc, scope, labelledScope && !excLabelled).forEach((s) => add('service', s, p));
+    const processed = docType === 'dpa' && /\b(?:process(?:es|ed|ing)?|handles?|stores?)\b/i.test(p.body);
+    if (labelledScope || processed || SCOPE_CUE.test(p.body) || SERVICE_LABEL.test(withoutCompany(p.section))) servicesIn(inc, scope, labelledScope && !excLabelled, pages.find((x) => x.page === p.page).text).forEach((s) => add('service', s, p));
     if (exc) {
       const hits = servicesIn(exc, scope, excLabelled);
       hits.forEach((s) => add('service_excluded', s, p));
@@ -300,7 +325,7 @@ export function extractFacts(pages, { name = '', type, scope } = {}) {
     // 5. Dates
     const line = `${p.label} ${p.body}`;
     const ds = datesIn(p.body);
-    if (ds.length && !/\b(?:last|previous|prior|former|superseded)\b/i.test(p.label)) {
+    if (ds.length && !isPlan(p) && !/\b(?:last|previous|prior|former|superseded)\b/i.test(p.label)) {
       if (docType === 'audit' && /\bperiod\b|throughout|from .* (?:to|through)/i.test(line)) addDate('period_end', ds[ds.length - 1], p);
       if (docType === 'pentest' && /\b(test(?:ed|ing)?|performed|conducted|carried out|assessment|engagement|window)\b/i.test(line) && !/report date|issued|published/i.test(p.label)) addDate('tested_on', ds[ds.length - 1], p);
       if (docType === 'certificate' || docType === 'dpa' || docType === 'other') {
