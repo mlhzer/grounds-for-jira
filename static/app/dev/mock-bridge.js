@@ -15,7 +15,8 @@ const store = {
   list: async (p) => [...db].filter(([k]) => k.startsWith(p)).map(([, v]) => copy(v)),
 };
 const jira = {
-  me: async () => ({ accountId: 'u1', displayName: 'Local Tester' }),
+  me: async () => ({ accountId: 'u1' }),
+  names: async (ids) => new Map(ids.map((i) => [i, 'Local Tester'])),
   projects: async () => [{ key: 'PROC', name: 'Procurement' }, { key: 'LEGAL', name: 'Legal' }],
   getIssue: async (x) => [...issues.values()].find((i) => i.id === String(x) || i.key === x) || null,
   visibleIssues: async (ids) => new Map(ids.filter((i) => issues.has(i)).map((i) => [i, issues.get(i)])),

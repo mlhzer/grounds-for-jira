@@ -1,6 +1,7 @@
 /** Forge entry point: connects the application logic to Forge storage and to Jira. */
-import Resolver from '@forge/resolver';
-import api, { route } from '@forge/api';
+// Named imports only: in an ES module, Forge's bundler passes the default import of these packages as the whole package.
+import { makeResolver } from '@forge/resolver';
+import { asUser, route } from '@forge/api';
 import { kvs, WhereConditions } from '@forge/kvs';
 import { createService, UserError } from './service.js';
 
@@ -24,7 +25,7 @@ const store = {
 
 /** Every Jira call runs as the signed-in user, so Jira's own permissions apply. */
 async function call(path, options = {}) {
-  const res = await api.asUser().requestJira(path, {
+  const res = await asUser().requestJira(path, {
     ...options,
     headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}) },
     ...(options.body ? { body: JSON.stringify(options.body) } : {}),
@@ -47,7 +48,15 @@ const jira = {
   async me() {
     const r = await call(route`/rest/api/3/myself`);
     if (!r.ok) throw new UserError(reason(r, 'Could not read your Jira profile'));
-    return { accountId: r.data.accountId, displayName: r.data.displayName };
+    return { accountId: r.data.accountId };
+  },
+  async names(ids) {
+    const out = new Map();
+    await Promise.all(ids.slice(0, 40).map(async (id) => {
+      const r = await call(route`/rest/api/3/user?accountId=${id}`);
+      if (r.ok) out.set(id, r.data.displayName);
+    }));
+    return out;
   },
   async projects() {
     const r = await call(route`/rest/api/3/project/search?action=create&orderBy=name&maxResults=100`);
@@ -100,18 +109,15 @@ const jira = {
 };
 
 const service = createService({ store, jira });
-const resolver = new Resolver();
 
-for (const [name, fn] of Object.entries(service)) {
-  resolver.define(name, async ({ payload }) => {
-    try {
-      return { ok: true, data: await fn(payload || {}) };
-    } catch (e) {
-      if (e instanceof UserError) return { ok: false, error: e.message };
-      console.error(`${name} failed`, e?.stack || e);
-      return { ok: false, error: 'Something went wrong in Grounds. Please try again.' };
-    }
-  });
-}
+const guarded = (name, fn) => async ({ payload }) => {
+  try {
+    return { ok: true, data: await fn(payload || {}) };
+  } catch (e) {
+    if (e instanceof UserError) return { ok: false, error: e.message };
+    console.error(`${name} failed`, e?.stack || e);
+    return { ok: false, error: 'Something went wrong in Grounds. Please try again.' };
+  }
+};
 
-export const handler = resolver.getDefinitions();
+export const handler = makeResolver(Object.fromEntries(Object.entries(service).map(([name, fn]) => [name, guarded(name, fn)])));

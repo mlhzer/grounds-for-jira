@@ -46,7 +46,16 @@ export function createService({ store, jira, now = () => new Date().toISOString(
     c.updatedAt = now();
     if (bytesOf(c) > 230000) fail('This case is full. Remove a document before you add more.');
     await store.set(caseKey(c.id), c);
-    return present(c, issue);
+    return show(c, issue);
+  }
+
+  /** Only account ids are stored. Names are looked up in Jira each time a case is shown. */
+  async function show(c, issue) {
+    const ids = new Set([c.decision?.byId, ...c.documents.flatMap((d) => d.facts.map((f) => f.confirmedById))].filter(Boolean));
+    const names = ids.size ? await jira.names([...ids]) : new Map();
+    const name = (id) => (id ? names.get(id) || 'a former user' : null);
+    const documents = c.documents.map((d) => ({ ...d, facts: d.facts.map((f) => ({ ...f, confirmedBy: name(f.confirmedById) })) }));
+    return present({ ...c, documents, decision: c.decision && { ...c.decision, by: name(c.decision.byId) } }, issue);
   }
 
   /** A changed request can make other passages matter. New facts are drafts, reviewed facts stay as they are. */
@@ -64,7 +73,7 @@ export function createService({ store, jira, now = () => new Date().toISOString(
 
   async function stamp(fact, status) {
     const me = await jira.me();
-    return { ...fact, status, confirmedBy: status === 'confirmed' ? me.displayName : null, confirmedById: status === 'confirmed' ? me.accountId : null, confirmedAt: status === 'confirmed' ? now() : null };
+    return { ...fact, status, confirmedById: status === 'confirmed' ? me.accountId : null, confirmedAt: status === 'confirmed' ? now() : null };
   }
 
   return {
@@ -81,7 +90,7 @@ export function createService({ store, jira, now = () => new Date().toISOString(
 
     async getCase({ id }) {
       const { c, issue } = await load(id);
-      return present(c, issue);
+      return show(c, issue);
     },
 
     async createCase({ scope, projectKey, issueKey, sample = false }) {
@@ -208,7 +217,7 @@ export function createService({ store, jira, now = () => new Date().toISOString(
       if (type === 'approved' && !result.ready) fail('The evidence does not cover this request, so it cannot be approved without an exception.');
       if (type !== 'approved' && why.length < 10) fail('Write a short reason, at least 10 characters.');
       const me = await jira.me();
-      c.decision = { type, note: why, by: me.displayName, byId: me.accountId, at: now(), scope: c.scope, summary: result.summary, renewals: result.renewals };
+      c.decision = { type, note: why, byId: me.accountId, at: now(), scope: c.scope, summary: result.summary, renewals: result.renewals };
       const s = c.scope;
       const verb = { approved: 'Approved', exception: 'Approved with an exception', rejected: 'Not approved' }[type];
       await jira.comment(c.id, [
@@ -227,7 +236,7 @@ export function createService({ store, jira, now = () => new Date().toISOString(
       const letter = supplierRequest(c.scope, assess(c.scope, c.documents));
       if (!letter) fail('There are no open gaps to ask about.');
       await jira.comment(c.id, letter.split('\n').filter((l) => l.trim()));
-      return present(c, issue);
+      return show(c, issue);
     },
 
     async deleteCase({ id }) {

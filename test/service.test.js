@@ -17,7 +17,7 @@ function world() {
   const copy = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
   const store = { get: async (k) => copy(db.get(k)), set: async (k, v) => { db.set(k, copy(v)); }, delete: async (k) => { db.delete(k); }, list: async (p) => [...db].filter(([k]) => k.startsWith(p)).map(([, v]) => copy(v)) };
   const jira = {
-    me: async () => ({ accountId: 'u1', displayName: 'Test Person' }), projects: async () => [{ key: 'PROC', name: 'Procurement' }],
+    me: async () => ({ accountId: 'u1' }), names: async (ids) => new Map(ids.map((i) => [i, 'Test Person'])), projects: async () => [{ key: 'PROC', name: 'Procurement' }],
     getIssue: async (x) => (can.see && [...issues.values()].find((i) => i.id === String(x) || i.key === x)) || null,
     visibleIssues: async (ids) => new Map(can.see ? ids.filter((i) => issues.has(i)).map((i) => [i, issues.get(i)]) : []),
     canEdit: async () => can.edit,
@@ -52,6 +52,8 @@ test('the whole case: gaps, a blocked approval, the reply, an approval, and a re
   c = await w.s.decide({ id, type: 'approved' });
   assert.equal(c.decision.current, true);
   assert.equal(c.decision.by, 'Test Person');
+  assert.ok(c.result.requirements[0].cells[0].facts.every((f) => f.confirmedBy === 'Test Person'));
+  assert.ok(![...w.db.values()].some((v) => JSON.stringify(v).includes('Test Person')), 'names of people are never stored, only account ids');
   assert.match(w.comments[1].text, /^Approved: Larkfield Systems GmbH for Larkfield Payroll\./);
 
   c = await w.s.saveScope({ id, scope: { ...scope, countries: [...scope.countries, 'France'] } });
